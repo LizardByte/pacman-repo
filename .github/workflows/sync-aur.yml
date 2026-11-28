@@ -103,7 +103,7 @@ jobs:
         run: |
           echo "Validating package: ${PACKAGE}"
           if [ ! -d "pkgbuilds/${PACKAGE}" ]; then
-            echo "Error: Package directory pkgbuilds/${PACKAGE} does not exist"
+            echo "Error: Package directory pkgbuilds/${PACKAGE} does not exist" >&2
             exit 1
           fi
           echo "Package directory found: pkgbuilds/${PACKAGE}"
