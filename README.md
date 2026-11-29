@@ -111,10 +111,26 @@ sudo pacman -S lizardbyte-manjaro-beta/sunshine-git
 
 ## Considerations
 
-- To account for changes to any dependencies, packages in this repo are rebuilt once per day.
+- The daily build reuses packages whose recipes and archives match the published snapshot for that channel.
 - Arch Linux and Manjaro packages use the same PKGBUILDs, built separately against each distribution's libraries.
 - Packages are installed and checked for unresolved libraries in a fresh matching container before publishing.
 - Packages may have optional run time dependencies, you can review the PKGBUILD files for more information.
+
+## Repository maintenance
+
+Each channel rebuilds automatically when packages in its resolved dependency
+tree change. CI uses the runtime, build, and test dependencies declared by the
+recipes, plus the `base-devel` and CUDA build environment, to resolve package
+versions from the matching distribution. It also checks runtime library
+resolution before publishing. Run **Build Pacman Repo** manually with
+`rebuild_all` for changes outside the dependency tree. Increment `pkgrel` for
+changed packages at the same upstream version so Pacman can upgrade existing installs.
+
+To sign future releases, set the repository variable `PACMAN_SIGNING_FINGERPRINT`
+and the secret `PACMAN_SIGNING_PRIVATE_KEY`. Set `PACMAN_SIGNING_PASSPHRASE` for an
+encrypted signing key. The stable and beta release names stay the same. Releases
+include the public signing key for users who verify its fingerprint with the
+maintainers and import it into their Pacman keyring.
 
 ## License
 
