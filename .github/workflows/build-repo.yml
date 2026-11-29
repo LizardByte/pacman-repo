@@ -22,15 +22,31 @@ concurrency:
 
 env:
   PACMAN_BUILDER_REPO: LizardByte/pacman-repo-builder
-  PACMAN_BUILDER_VERSION: v2026.1129.11410
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  resolve-builder-release:
+    name: Resolve latest Pacman Repo Builder release
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Read latest release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh api "repos/$PACMAN_BUILDER_REPO/releases/latest" --jq '.tag_name')
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
   build-pacman-repo:
     name: Build (${{ matrix.distribution }}, ${{ matrix.channel }})
+    needs: resolve-builder-release
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -39,6 +55,7 @@ jobs:
     env:
       DISPLAY: ":1"
       CONTAINER_DIR: pkgbuilds
+      PACMAN_BUILDER_TAG: ${{ needs.resolve-builder-release.outputs.tag }}
       _use_cuda: "true"
       _run_unit_tests: "true"
       _support_headless_testing: "true"
@@ -117,7 +134,7 @@ jobs:
           DISTRIBUTION: ${{ matrix.distribution }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "$PACMAN_BUILDER_VERSION" \
+          gh release download "$PACMAN_BUILDER_TAG" \
             --repo "$PACMAN_BUILDER_REPO" \
             --pattern build-pacman-repo \
             --output "$RUNNER_TEMP/build-pacman-repo"
@@ -127,7 +144,7 @@ jobs:
             # Manjaro can carry a different libalpm ABI from the Arch build host.
             pacman -S --disable-download-timeout --needed --noconfirm rustup
             builder_dir="$RUNNER_TEMP/pacman-repo-builder"
-            git clone --depth 1 --branch "$PACMAN_BUILDER_VERSION" \
+            git clone --depth 1 --branch "$PACMAN_BUILDER_TAG" \
               "https://github.com/$PACMAN_BUILDER_REPO.git" "$builder_dir"
             pushd "$builder_dir"
             cargo build --locked --release
@@ -144,7 +161,7 @@ jobs:
           REPO_NAME: ${{ matrix.repo }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$PACMAN_BUILDER_REPO/contents/ci/github-actions/fetch-repo.sh?ref=$PACMAN_BUILDER_VERSION" \
+            "repos/$PACMAN_BUILDER_REPO/contents/ci/github-actions/fetch-repo.sh?ref=$PACMAN_BUILDER_TAG" \
             > "$RUNNER_TEMP/fetch-pacman-repo.sh"
           bash "$RUNNER_TEMP/fetch-pacman-repo.sh" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$REPO_NAME" previous
 
@@ -284,15 +301,17 @@ jobs:
 
   verify-and-release-pacman-repo:
     name: Verify and Release (${{ matrix.distribution }}, ${{ matrix.channel }})
-    needs: build-pacman-repo
+    needs: [resolve-builder-release, build-pacman-repo]
     # Verify successful artifacts even when another distribution/channel failed to build.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.resolve-builder-release.result == 'success' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.runtime_image }}
     strategy: *repository-strategy
+    env:
+      PACMAN_BUILDER_TAG: ${{ needs.resolve-builder-release.outputs.tag }}
     steps:
       # Use a fresh container so build dependencies cannot hide missing runtime dependencies.
       - *configure-distribution
@@ -347,7 +366,7 @@ jobs:
           if [[ -n $PACMAN_SIGNING_FINGERPRINT || -n $PACMAN_SIGNING_PRIVATE_KEY ]]; then
             directory=signed
             curl --fail --silent --show-error --output "$RUNNER_TEMP/sign-pacman-repo.sh" \
-              "https://raw.githubusercontent.com/$PACMAN_BUILDER_REPO/$PACMAN_BUILDER_VERSION/src/cmd/sign-repo.sh"
+              "https://raw.githubusercontent.com/$PACMAN_BUILDER_REPO/$PACMAN_BUILDER_TAG/src/cmd/sign-repo.sh"
             bash "$RUNNER_TEMP/sign-pacman-repo.sh" "$REPO_NAME" repo "$directory"
           fi
           printf 'directory=%s\n' "$directory" >> "$GITHUB_OUTPUT"
