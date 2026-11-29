@@ -301,7 +301,9 @@ jobs:
 
   verify-and-release-pacman-repo:
     name: Verify and Release (${{ matrix.distribution }}, ${{ matrix.channel }})
-    needs: [resolve-builder-release, build-pacman-repo]
+    needs:
+      - build-pacman-repo
+      - resolve-builder-release
     # Verify successful artifacts even when another distribution/channel failed to build.
     if: ${{ !cancelled() && needs.resolve-builder-release.result == 'success' }}
     permissions:
