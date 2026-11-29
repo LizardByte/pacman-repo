@@ -118,9 +118,12 @@ sudo pacman -S lizardbyte-manjaro-beta/sunshine-git
 
 ## Repository maintenance
 
-Run **Build Pacman Repo** manually with `rebuild_all` after a toolchain or ABI
-change that requires a full rebuild. Increment `pkgrel` for changed packages at
-the same upstream version so Pacman can upgrade existing installs.
+Each channel rebuilds automatically when its installed versions of Binutils,
+CUDA, GCC, GCC runtime libraries, glibc, or OpenSSL change. The workflow still
+checks runtime library resolution in the matching distribution before publishing.
+Run **Build Pacman Repo** manually with `rebuild_all` for other changes that
+require a full rebuild. Increment `pkgrel` for changed packages at the same
+upstream version so Pacman can upgrade existing installs.
 
 To sign future releases, set the repository variable `PACMAN_SIGNING_FINGERPRINT`
 and the secret `PACMAN_SIGNING_PRIVATE_KEY`. Set `PACMAN_SIGNING_PASSPHRASE` for an

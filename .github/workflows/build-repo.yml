@@ -21,7 +21,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  PACMAN_BUILDER_REF: 3defde2f8c91ed04bdc00227f44e7108c5d8a1d9
+  PACMAN_BUILDER_REPO: LizardByte/pacman-repo-builder
+  PACMAN_BUILDER_VERSION: v2026.1129.11410
 
 defaults:
   run:
@@ -104,8 +105,6 @@ jobs:
             git \
             github-cli \
             jq \
-            libgit2 \
-            rustup \
             wget \
             xorg-server-xvfb
           pacman -Scc --noconfirm
@@ -113,19 +112,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Checkout Pacman Repo Builder
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: LizardByte/pacman-repo-builder
-          ref: ${{ env.PACMAN_BUILDER_REF }}
-          path: .build-tool
-          persist-credentials: false
-
       - name: Set Up Pacman Repo Builder
-        working-directory: .build-tool
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cargo build --locked --release
-          install -Dm755 target/release/build-pacman-repo /usr/bin/build-pacman-repo
+          gh release download "$PACMAN_BUILDER_VERSION" \
+            --repo "$PACMAN_BUILDER_REPO" \
+            --pattern build-pacman-repo \
+            --output "$RUNNER_TEMP/build-pacman-repo"
+          install -Dm755 "$RUNNER_TEMP/build-pacman-repo" /usr/bin/build-pacman-repo
+
+          if [[ $DISTRIBUTION == manjaro ]] && ! build-pacman-repo --help >/dev/null; then
+            # Manjaro can carry a different libalpm ABI from the Arch build host.
+            pacman -S --disable-download-timeout --needed --noconfirm rustup
+            builder_dir="$RUNNER_TEMP/pacman-repo-builder"
+            git clone --depth 1 --branch "$PACMAN_BUILDER_VERSION" \
+              "https://github.com/$PACMAN_BUILDER_REPO.git" "$builder_dir"
+            pushd "$builder_dir"
+            cargo build --locked --release
+            install -Dm755 target/release/build-pacman-repo /usr/bin/build-pacman-repo
+            popd
+          fi
+
           build-pacman-repo patch-makepkg --replace
 
       - name: Download the published repository snapshot
@@ -133,7 +142,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ matrix.release_name }}
           REPO_NAME: ${{ matrix.repo }}
-        run: bash .build-tool/ci/github-actions/fetch-repo.sh "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$REPO_NAME" previous
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$PACMAN_BUILDER_REPO/contents/ci/github-actions/fetch-repo.sh?ref=$PACMAN_BUILDER_VERSION" \
+            > "$RUNNER_TEMP/fetch-pacman-repo.sh"
+          bash "$RUNNER_TEMP/fetch-pacman-repo.sh" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$REPO_NAME" previous
 
       - name: Configure Git directory
         run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
@@ -250,8 +263,9 @@ jobs:
             echo "::warning:: .SRCINFO files mismatch" >> "${GITHUB_STEP_SUMMARY}" && \
             build-pacman-repo sync-srcinfo -u
 
-          # build the packages and create the repo
-          build-pacman-repo build --previous previous
+          # Each channel reuses archives built against these versions of the toolchain and core libraries.
+          build_context=$(pacman -Q binutils cuda gcc gcc-libs glibc openssl)
+          build-pacman-repo build --previous previous --build-context "$build_context"
 
           # ensure files are present in the repo
           repo_files=$(ls repo)
@@ -318,17 +332,6 @@ jobs:
           fi
           /usr/bin/sunshine --version
 
-      - name: Checkout repository signing tooling
-        if: >-
-          github.event_name != 'pull_request' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: LizardByte/pacman-repo-builder
-          ref: ${{ env.PACMAN_BUILDER_REF }}
-          path: .build-tool
-          persist-credentials: false
-
       - name: Prepare release assets
         if: >-
           github.event_name != 'pull_request' &&
@@ -343,7 +346,9 @@ jobs:
           directory=repo
           if [[ -n $PACMAN_SIGNING_FINGERPRINT || -n $PACMAN_SIGNING_PRIVATE_KEY ]]; then
             directory=signed
-            bash .build-tool/src/cmd/sign-repo.sh "$REPO_NAME" repo "$directory"
+            curl --fail --silent --show-error --output "$RUNNER_TEMP/sign-pacman-repo.sh" \
+              "https://raw.githubusercontent.com/$PACMAN_BUILDER_REPO/$PACMAN_BUILDER_VERSION/src/cmd/sign-repo.sh"
+            bash "$RUNNER_TEMP/sign-pacman-repo.sh" "$REPO_NAME" repo "$directory"
           fi
           printf 'directory=%s\n' "$directory" >> "$GITHUB_OUTPUT"
 
