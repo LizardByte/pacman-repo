@@ -253,6 +253,7 @@ jobs:
           GH_BOT_NAME: ${{ vars.GH_BOT_NAME }}
           GH_BOT_EMAIL: ${{ secrets.GH_BOT_EMAIL }}
           REBUILD_ALL: ${{ inputs.rebuild_all || 'false' }}
+          PACKAGE_ARCH: x86_64
         run: |
           source /etc/profile  # ensure cuda is in the PATH
 
@@ -268,7 +269,7 @@ jobs:
             --with-clean-after-build false \
             --with-force-rebuild "$REBUILD_ALL" \
             --with-pacman pacman \
-            --with-arch-filter x86_64 \
+            --with-arch-filter "$PACKAGE_ARCH" \
             --with-check inherit \
             --with-packager "${GH_BOT_NAME} <${GH_BOT_EMAIL}>" \
             --with-allow-failure false \
@@ -280,8 +281,7 @@ jobs:
             echo "::warning:: .SRCINFO files mismatch" >> "${GITHUB_STEP_SUMMARY}" && \
             build-pacman-repo sync-srcinfo -u
 
-          # Each channel reuses archives built against these versions of the toolchain and core libraries.
-          build_context=$(pacman -Q binutils cuda gcc gcc-libs glibc openssl)
+          build_context=$(bash .github/scripts/pacman-build-context.sh "$CONTAINER_DIR" "$PACKAGE_ARCH" base-devel cuda)
           build-pacman-repo build --previous previous --build-context "$build_context"
 
           # ensure files are present in the repo
