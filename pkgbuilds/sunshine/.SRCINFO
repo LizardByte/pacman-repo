@@ -50,9 +50,9 @@ pkgbase = sunshine
 	optdepends = cuda: Nvidia GPU encoding support
 	optdepends = libva-mesa-driver: AMD GPU encoding support
 	source = sunshine::git+https://github.com/LizardByte/Sunshine.git#commit=63d35f702ee9e362e43263742981836ec0710384
-	source = 2026.914.233613-dac66dfd-openssl-4.1-signature-length.patch
-	source = 2026.914.233613-6005-openssl-crypto-tests.patch
-	source = 2026.914.233613-357bd98c-update-metainfo-urls.patch
+	source = sunshine-2026.914.233613-dac66dfd-openssl-4.1-signature-length.patch
+	source = sunshine-2026.914.233613-6005-openssl-crypto-tests.patch
+	source = sunshine-2026.914.233613-357bd98c-update-metainfo-urls.patch
 	source = https://github.com/boostorg/boost/releases/download/boost-1.89.0/boost-1.89.0-cmake.tar.xz
 	source = boost-1.89.0-locale-cmake-4.5.patch
 	sha256sums = SKIP
