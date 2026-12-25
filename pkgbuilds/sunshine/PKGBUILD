@@ -10,7 +10,7 @@
 
 pkgname='sunshine'
 pkgver=2026.914.233613
-pkgrel=3
+pkgrel=4
 pkgdesc="Self-hosted game stream host for Moonlight"
 arch=('x86_64' 'aarch64')
 url=https://app.lizardbyte.dev/Sunshine
@@ -31,7 +31,6 @@ fi
 depends=(
   'avahi'
   'curl'
-  'gcc-libs'
   'gtk3'
   'hicolor-icon-theme'
   'libayatana-appindicator'
@@ -41,6 +40,7 @@ depends=(
   'libmfx'
   'libpipewire'
   'libpulse'
+  'libstdc++'
   'libva'
   'libx11'
   'libxcb'
